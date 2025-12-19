@@ -1,6 +1,6 @@
 import streamlit as st
 import os
-from Senti import extract_video_id,analyze_sentiment,bar_chart,plot_sentiment
+from Senti import extract_video_id,analyze_sentiment,bar_chart,plot_sentiment,topics_from_comments
 from YoutubeCommentScrapper import save_video_comments_to_csv,get_channel_info,youtube,get_channel_id,get_video_stats
 
 
@@ -130,9 +130,29 @@ if youtube_link:
             st.subheader(results['num_neutral'])
         
         
-        bar_chart(csv_file)
+        bar_chart(csv_file, results)
         
-        plot_sentiment(csv_file)
+        plot_sentiment(csv_file, results)
+        
+        st.subheader("Most Common Comment")
+        st.write(results.get("most_common_comment") or "No comments available")
+
+        st.subheader("Comment Themes")
+        themes = results.get("themes", [])
+        if themes:
+            for theme in themes:
+                st.markdown(f"- {theme}")
+        else:
+            st.write("No recurring themes detected")
+
+        st.subheader("Topics People Talk About")
+        comments_only = [item[0] for item in results.get("details", [])]
+        topics = topics_from_comments(comments_only, num_topics=4, words_per_topic=4)
+        if topics:
+            for topic in topics:
+                st.markdown(f"- {topic}")
+        else:
+            st.write("Not enough data to extract topics")
         
             
         st.subheader("Channel Description ")   

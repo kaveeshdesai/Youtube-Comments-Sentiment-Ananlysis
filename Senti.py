@@ -1,14 +1,14 @@
 import csv
 import re
 import pandas as pd
-import nltk
-nltk.download('vader_lexicon')
-from nltk.sentiment.vader import SentimentIntensityAnalyzer
 import plotly.express as px
 import plotly.graph_objects as go
 from colorama import Fore, Style
-from typing import Dict
+from typing import Dict, List, Optional
 import streamlit as st
+
+from sentiment_model import analyze_comments, common_comment, common_themes
+from topic_model import extract_topics, generate_topic_summaries
 
 def extract_video_id(youtube_link):
     video_id_regex = r"^(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/watch\?v=|youtu.be\/)([a-zA-Z0-9_-]{11})"
@@ -20,38 +20,33 @@ def extract_video_id(youtube_link):
         return None
 
 def analyze_sentiment(csv_file):
-    # Initialize the sentiment analyzer
-    sid = SentimentIntensityAnalyzer()
-
     # Read in the YouTube comments from the CSV file
-    comments = []
+    comments: List[str] = []
     with open(csv_file, 'r', encoding='utf-8-sig') as csvfile:
         reader = csv.DictReader(csvfile)
         for row in reader:
             comments.append(row['Comment'])
 
-    # Count the number of neutral, positive, and negative comments
-    num_neutral = 0
-    num_positive = 0
-    num_negative = 0
-    for comment in comments:
-        sentiment_scores = sid.polarity_scores(comment)
-        if sentiment_scores['compound'] == 0.0:
-            num_neutral += 1
-        elif sentiment_scores['compound'] > 0.0:
-            num_positive += 1
-        else:
-            num_negative += 1
+    sentiment_details = analyze_comments(comments)
 
-    # Return the results as a dictionary
-    results = {'num_neutral': num_neutral, 'num_positive': num_positive, 'num_negative': num_negative}
+    num_positive = sum(1 for _, _, label in sentiment_details if label == 'positive')
+    num_negative = sum(1 for _, _, label in sentiment_details if label == 'negative')
+    num_neutral = sum(1 for _, _, label in sentiment_details if label == 'neutral')
+
+    results = {
+        'num_neutral': num_neutral,
+        'num_positive': num_positive,
+        'num_negative': num_negative,
+        'most_common_comment': common_comment(comments),
+        'themes': common_themes(comments),
+        'details': sentiment_details,
+    }
     return results
 
-def bar_chart(csv_file: str) -> None:
+def bar_chart(csv_file: str, results: Optional[Dict[str, int]] = None) -> None:
     # Call analyze_sentiment function to get the results
-    results: Dict[str, int] = analyze_sentiment(csv_file)
+    results = results or analyze_sentiment(csv_file)
 
-    # Get the counts for each sentiment category
     num_neutral = results['num_neutral']
     num_positive = results['num_positive']
     num_negative = results['num_negative']
@@ -72,11 +67,9 @@ def bar_chart(csv_file: str) -> None:
     # Show the chart
     st.plotly_chart(fig, use_container_width=True)    
     
-def plot_sentiment(csv_file: str) -> None:
-    # Call analyze_sentiment function to get the results
-    results: Dict[str, int] = analyze_sentiment(csv_file)
+def plot_sentiment(csv_file: str, results: Optional[Dict[str, int]] = None) -> None:
+    results = results or analyze_sentiment(csv_file)
 
-    # Get the counts for each sentiment category
     num_neutral = results['num_neutral']
     num_positive = results['num_positive']
     num_negative = results['num_negative']
@@ -136,6 +129,12 @@ def print_sentiment(csv_file: str) -> None:
 
     # Print the overall sentiment in color
     print('\n'+ Style.BRIGHT+ color + overall_sentiment.upper().center(50, ' ') + Style.RESET_ALL)
+
+
+def topics_from_comments(comments: List[str], num_topics: int = 4, words_per_topic: int = 4) -> List[str]:
+    """Derive short topic summaries from a list of comments."""
+    summaries = generate_topic_summaries(comments, num_topics=num_topics, words_per_topic=words_per_topic)
+    return [f"{item.title}: {', '.join(item.keywords)} — e.g., \"{item.example[:140]}{'…' if len(item.example) > 140 else ''}\"" for item in summaries]
 
 
 
